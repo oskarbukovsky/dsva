@@ -3,21 +3,23 @@ package cz.ok1job.cvut.dsva.worker;
 import java.util.EnumMap;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import lombok.Getter;
 
 import cz.ok1job.cvut.dsva.utils.*;
 import cz.ok1job.cvut.dsva.utils.network.*;
 import cz.ok1job.cvut.dsva.worker.Specific.*;
-import cz.ok1job.cvut.dsva.utils.enums.Type;
-
+import cz.ok1job.cvut.dsva.utils.enums.WorkerType;
+import cz.ok1job.cvut.dsva.utils.enums.WorkerActions;
 
 public class Worker implements INetwork {
-    private final EnumMap<Type, Node> instances = new EnumMap<>(Type.class);
+    private final EnumMap<WorkerType, Node> instances = new EnumMap<>(WorkerType.class);
     private Node instance;
+    @Getter
     private WorkerId id;
 
-    public Worker(Type type) {
+    public Worker(WorkerType type) {
         this.id = WorkerId.generate();
-        for (Type t : Type.values()) {
+        for (WorkerType t : WorkerType.values()) {
             instances.put(t, createInstance(t));
         }
         this.instance = instances.get(type);
@@ -28,12 +30,12 @@ public class Worker implements INetwork {
     }
 
     @SuppressWarnings("unchecked")
-    public <T extends NodeBehavior> T get(Type type) {
+    public <T extends NodeBehavior> T get(WorkerType type) {
         return switch (type) {
-            case NODE -> (T) instances.get(Type.NODE).getBehavior();
-            case CONTROL -> (T) instances.get(Type.CONTROL).getBehavior();
-            case SLAVE -> (T) instances.get(Type.SLAVE).getBehavior();
-            case MASTER -> (T) instances.get(Type.MASTER).getBehavior();
+            case NODE -> (T) instances.get(WorkerType.NODE).getBehavior();
+            case CONTROL -> (T) instances.get(WorkerType.CONTROL).getBehavior();
+            case SLAVE -> (T) instances.get(WorkerType.SLAVE).getBehavior();
+            case MASTER -> (T) instances.get(WorkerType.MASTER).getBehavior();
         };
     }
 
@@ -51,6 +53,10 @@ public class Worker implements INetwork {
             }
             throw new IllegalStateException("Behavior method failed: " + methodName, cause);
         }
+    }
+
+    public Object invoke(WorkerActions.Action action, Object... arguments) {
+        return invoke(action.methodName(), arguments);
     }
 
     private Method findMethod(Class<?> behaviorType, String methodName, Object[] arguments) {
@@ -75,11 +81,11 @@ public class Worker implements INetwork {
                 + " has no method " + methodName + " with the supplied arguments");
     }
 
-    public Type getType() {
+    public WorkerType getType() {
         return instance.getType();
     }
 
-    private Node createInstance(Type type) {
+    private Node createInstance(WorkerType type) {
         return switch (type) {
             case NODE -> new Node(this, type);
             case CONTROL -> new Control(this, type);
@@ -92,7 +98,7 @@ public class Worker implements INetwork {
         return instance;
     }
 
-    public void transformRole(Type newType) {
+    public void transformRole(WorkerType newType) {
         instance = instances.get(newType);
     }
 
@@ -105,15 +111,15 @@ public class Worker implements INetwork {
     }
 
     public static class Node {
-        private final Type type;
+        private final WorkerType type;
         private final NodeBehavior behavior;
 
-        protected Node(Worker worker, Type type) {
+        protected Node(Worker worker, WorkerType type) {
             this.type = type;
             this.behavior = new NodeBehavior(worker);
         }
 
-        public final Type getType() {
+        public final WorkerType getType() {
             return type;
         }
 
@@ -125,7 +131,7 @@ public class Worker implements INetwork {
             return behavior;
         }
 
-        public void changeType(Type newType) {
+        public void changeType(WorkerType newType) {
             behavior.changeType(newType);
         }
     }
@@ -133,7 +139,7 @@ public class Worker implements INetwork {
     public static class Control extends Node {
         private final ControlBehavior behavior;
 
-        protected Control(Worker worker, Type type) {
+        protected Control(Worker worker, WorkerType type) {
             super(worker, type);
             this.behavior = new ControlBehavior(worker);
         }
@@ -149,10 +155,10 @@ public class Worker implements INetwork {
     }
 
     public static class Slave extends Control {
-        @SuppressWarnings("unused")
+        // @SuppressWarnings("unused")
         private final SlaveBehavior behavior;
 
-        protected Slave(Worker worker, Type type) {
+        protected Slave(Worker worker, WorkerType type) {
             super(worker, type);
             this.behavior = new SlaveBehavior(worker);
         }
@@ -164,10 +170,10 @@ public class Worker implements INetwork {
     }
 
     public static class Master extends Slave {
-        @SuppressWarnings("unused")
+        // @SuppressWarnings("unused")
         private final MasterBehavior behavior;
 
-        protected Master(Worker worker, Type type) {
+        protected Master(Worker worker, WorkerType type) {
             super(worker, type);
             this.behavior = new MasterBehavior(worker);
         }

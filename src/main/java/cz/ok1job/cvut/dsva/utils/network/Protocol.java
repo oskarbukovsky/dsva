@@ -1,15 +1,15 @@
 package cz.ok1job.cvut.dsva.utils.network;
 
 import cz.ok1job.cvut.dsva.utils.*;
-import cz.ok1job.cvut.dsva.utils.enums.Type;
+import cz.ok1job.cvut.dsva.utils.enums.WorkerType;
 
 public final class Protocol {
 
     public final class ProtocolFields {
 
-        public static final BitField<Type> TYPE = new BitField<>(0, 2,
-                value -> Type.values()[value],
-                Type::value);
+        public static final BitField<WorkerType> TYPE = new BitField<>(0, 2,
+                value -> WorkerType.values()[value],
+                WorkerType::value);
 
         // public static final BitField<Mode> MODE = new BitField<>(2, 2,
         // value -> Mode.values()[value],

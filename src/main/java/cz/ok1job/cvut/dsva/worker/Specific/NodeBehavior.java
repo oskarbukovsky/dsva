@@ -1,6 +1,6 @@
 package cz.ok1job.cvut.dsva.worker.Specific;
 
-import cz.ok1job.cvut.dsva.utils.enums.Type;
+import cz.ok1job.cvut.dsva.utils.enums.WorkerType;
 import cz.ok1job.cvut.dsva.utils.WorkerId;
 import cz.ok1job.cvut.dsva.worker.Worker;
 
@@ -11,7 +11,7 @@ public class NodeBehavior {
         this.worker = worker;
     }
 
-    public Type getType() {
+    public WorkerType getType() {
         return worker.getType();
     }
 
@@ -19,7 +19,7 @@ public class NodeBehavior {
         return worker.id();
     }
 
-    public void changeType(Type newType) {
+    public void changeType(WorkerType newType) {
         worker.transformRole(newType);
     }
 

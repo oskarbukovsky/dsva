@@ -2,10 +2,12 @@ package cz.ok1job.cvut.dsva.utils.network;
 
 import cz.ok1job.cvut.dsva.worker.*;
 import cz.ok1job.cvut.dsva.utils.*;
-import cz.ok1job.cvut.dsva.utils.enums.Type;
+import cz.ok1job.cvut.dsva.utils.enums.WorkerType;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+
+import cz.ok1job.cvut.dsva.utils.LOG;
 
 public interface INetwork {
     int ID_SIZE = 4;
@@ -14,8 +16,9 @@ public interface INetwork {
     int LENGTH_SIZE_BITS = 4;
     int ROLE_BITS = 2;
     int ROLE_MASK = (1 << ROLE_BITS) - 1;
-    int ROLE_SHIFT = 2;
-    int LENGTH_SIZE_MASK = 0xF0;
+    int ROLE_SHIFT = 6;
+    int LENGTH_SIZE_SHIFT = 2;
+    int LENGTH_SIZE_MASK = ((1 << LENGTH_SIZE_BITS) - 1) << LENGTH_SIZE_SHIFT;
     int MAX_LENGTH_SIZE = (1 << LENGTH_SIZE_BITS) - 1;
 
     default String printPacket(byte[] packet) {
@@ -24,7 +27,7 @@ public interface INetwork {
         }
 
         int control = packet[ID_SIZE] & 0xFF;
-        int lengthSize = (control & LENGTH_SIZE_MASK) >>> 4;
+        int lengthSize = (control & LENGTH_SIZE_MASK) >>> LENGTH_SIZE_SHIFT;
         int roleValue = (control >>> ROLE_SHIFT) & ROLE_MASK;
         int dataLength = readLength(packet, lengthSize);
         int dataOffset = HEADER_SIZE + lengthSize;
@@ -33,8 +36,8 @@ public interface INetwork {
         }
 
         return Utils.toBinary(Arrays.copyOfRange(packet, 0, ID_SIZE)) + " "
-                + toBits(lengthSize, LENGTH_SIZE_BITS) + " "
-                + toBits(roleValue, ROLE_BITS)
+                + toBits(roleValue, ROLE_BITS) + " "
+                + toBits(lengthSize, LENGTH_SIZE_BITS)
                 + (lengthSize == 0 ? ""
                         : " " + Utils.toBinary(
                                 Arrays.copyOfRange(packet, HEADER_SIZE, dataOffset)))
@@ -51,16 +54,15 @@ public interface INetwork {
     default public byte[] send(byte[] data) {
         Worker worker = (Worker) this;
         byte[] packet = encode(worker, data);
-        System.out
-                .println("Sending data from " + worker.getType() + " with ID " + worker.id() + ": \"" + new String(data)
-                        + "\"");
-        System.out.println("Sent data:\t\"" + printPacket(packet) + "\"");
+        LOG.info("Sending data from " + worker.getType() + " with ID " + worker.id() + ": \"" + new String(data)
+                + "\"");
+        LOG.info("Sent data:\t\"" + printPacket(packet) + "\"");
         return packet;
     }
 
     default public byte[] receive(byte[] packet) {
         byte[] data = decode(packet);
-        System.out.println("Received data:\t\"" + printPacket(packet) + "\"");
+        LOG.info("Received data:\t\"" + printPacket(packet) + "\"");
         return data;
     }
 
@@ -72,7 +74,8 @@ public interface INetwork {
         byte[] id = worker.id().value().getBytes(StandardCharsets.US_ASCII);
         System.arraycopy(id, 0, packet, 0, ID_SIZE);
 
-        packet[ID_SIZE] = (byte) ((lengthSize << 4) | (worker.getType().value() << ROLE_SHIFT));
+        packet[ID_SIZE] = (byte) ((worker.getType().value() << ROLE_SHIFT)
+                | (lengthSize << LENGTH_SIZE_SHIFT));
         for (int index = 0; index < lengthSize; index++) {
             packet[HEADER_SIZE + index] = (byte) (data.length >>> (8 * (lengthSize - index - 1)));
         }
@@ -87,7 +90,7 @@ public interface INetwork {
         }
 
         int control = packet[ID_SIZE] & 0xFF;
-        int lengthSize = (control & LENGTH_SIZE_MASK) >>> 4;
+        int lengthSize = (control & LENGTH_SIZE_MASK) >>> LENGTH_SIZE_SHIFT;
         int dataLength = readLength(packet, lengthSize);
         int dataOffset = HEADER_SIZE + lengthSize;
         if (packet.length != dataOffset + dataLength) {
@@ -96,10 +99,11 @@ public interface INetwork {
 
         String id = new String(packet, 0, ID_SIZE, StandardCharsets.US_ASCII);
         int roleValue = (control >>> ROLE_SHIFT) & ROLE_MASK;
-        Type type = Type.values()[roleValue];
+        WorkerType type = WorkerType.values()[roleValue];
         byte[] data = Arrays.copyOfRange(packet, dataOffset, packet.length);
 
-        System.out.println("Decoded packet ID: " + id + ", length: " + dataLength + ", role: " + type);
+        LOG.info("Decoded packet ID: " + id + ", length: " + dataLength + ", role: " + type + ", data: \""
+                + new String(data) + "\"");
         return data;
     }
 

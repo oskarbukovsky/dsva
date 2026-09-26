@@ -1,6 +1,6 @@
 package cz.ok1job.cvut.dsva.utils.enums;
 
-public enum Type {
+public enum WorkerType {
     NODE(0b00),
     CONTROL(0b01),
     SLAVE(0b10),
@@ -8,7 +8,7 @@ public enum Type {
 
     private final int value;
 
-    Type(int value) {
+    WorkerType(int value) {
         this.value = value;
     }
 
@@ -16,7 +16,7 @@ public enum Type {
         return value;
     }
 
-    public boolean is(Type type) {
+    public boolean is(WorkerType type) {
         return switch (type) {
             case NODE -> this == NODE;
             case CONTROL -> this == CONTROL || this == MASTER || this == SLAVE;
