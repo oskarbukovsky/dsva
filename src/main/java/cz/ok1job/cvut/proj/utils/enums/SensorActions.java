@@ -1,7 +1,7 @@
-package cz.ok1job.cvut.dsva.utils.enums;
+package cz.ok1job.cvut.proj.utils.enums;
 
-public final class WorkerActions {
-    private WorkerActions() {
+public final class SensorActions {
+    private SensorActions() {
     }
 
     public interface Action {

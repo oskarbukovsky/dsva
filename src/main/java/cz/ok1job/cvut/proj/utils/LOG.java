@@ -1,5 +1,5 @@
 // package cz.juunikorn.jGLoC;
-package cz.ok1job.cvut.dsva.utils;
+package cz.ok1job.cvut.proj.utils;
 
 import java.io.File;
 import java.io.IOException;
@@ -7,21 +7,28 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.logging.*;
-import java.util.stream.Stream;
-import java.util.Date;
-import java.util.List;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.Date;
+import java.util.List;
+import java.util.logging.FileHandler;
+import java.util.logging.Formatter;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import java.util.logging.SimpleFormatter;
+import java.util.logging.StreamHandler;
+import java.util.stream.Stream;
+
+import static com.diogonunes.jcolor.Ansi.colorize;
+import static com.diogonunes.jcolor.Attribute.TEXT_COLOR;
 
 import net.lingala.zip4j.ZipFile;
 import net.lingala.zip4j.model.ZipParameters;
 import net.lingala.zip4j.model.enums.CompressionLevel;
 import net.lingala.zip4j.model.enums.CompressionMethod;
-
-import static com.diogonunes.jcolor.Ansi.colorize;
-import static com.diogonunes.jcolor.Attribute.TEXT_COLOR;
 
 /**
  * Usage:
@@ -72,7 +79,7 @@ public final class LOG {
         ZIP(".zip"),
         GZ(".gz");
 
-        private String value;
+        private final String value;
 
         ArchiveExtension(String value) {
             this.value = value;
@@ -143,9 +150,12 @@ public final class LOG {
      * @return String representation of the stack trace
      */
     private static String getStackTrace(Throwable exception) {
-        StringWriter stringWriter = new StringWriter();
-        exception.printStackTrace(new PrintWriter(stringWriter));
-        return stringWriter.toString().replaceAll("[\\r\\n]+$", "");
+        try (StringWriter stringWriter = new StringWriter()) {
+            exception.printStackTrace(new PrintWriter(stringWriter));
+            return stringWriter.toString().replaceAll("[\\r\\n]+$", "");
+        } catch (IOException e) {
+            return "Error while getting stack trace: " + e.getMessage();
+        }
     }
 
     private static String resolveCallerClassName() {
@@ -308,9 +318,8 @@ public final class LOG {
     private static String formatLog(LogRecord record, SimpleDateFormat dateFormatter, boolean console) {
         StringBuilder result = new StringBuilder();
         String time = dateFormatter.format(new Date(record.getMillis()));
-        ColorAttribute color = new ColorAttribute(0, 0, 0);
         String level;
-        color = switch (record.getLevel().getName()) {
+        ColorAttribute color = switch (record.getLevel().getName()) {
             case "SEVERE" -> {
                 level = "ERROR";
                 yield new ColorAttribute(255, 0, 0);
@@ -481,29 +490,25 @@ public final class LOG {
             if (!logFolder.exists()) {
                 Files.createDirectory(Path.of(System.getProperty("user.dir") + "\\logs"));
             }
-            File logFileLatest = new File(
-                    System.getProperty("user.dir") + "\\logs\\debug.log");
+            File logFileLatest = new File(System.getProperty("user.dir") + "\\logs\\debug.log");
             if (logFileLatest.exists()) {
-                LocalDate today = LocalDate.now();
+                String extension = ".log" + archive_extension.getValue();
+                String datePrefix = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd"));
 
-                Path compressedOldLogPath = null;
                 try {
-                    compressedOldLogPath = getNextAvailableFilePath(logFolder.toPath(),
-                            today.format(DateTimeFormatter.ofPattern("yyyy-MM-dd")),
-                            ".log" + archive_extension.getValue());
+                    Path compressedOldLogPath = getNextAvailableFilePath(logFolder.toPath(), datePrefix, extension);
+
+                    try (ZipFile zipFile = new ZipFile(compressedOldLogPath.toFile())) {
+                        ZipParameters parameters = new ZipParameters();
+                        parameters.setCompressionMethod(CompressionMethod.DEFLATE);
+                        parameters.setCompressionLevel(CompressionLevel.NORMAL);
+                        parameters.setFileNameInZip(compressedOldLogPath.getFileName().toString().replace(extension, ".log"));
+
+                        zipFile.addFile(logFileLatest, parameters);
+                    }
                 } catch (Throwable e) {
                     System.exit(1);
                 }
-                ZipFile zipFile = new ZipFile(compressedOldLogPath.toFile());
-
-                ZipParameters parameters = new ZipParameters();
-                parameters.setCompressionMethod(CompressionMethod.DEFLATE);
-                parameters.setCompressionLevel(CompressionLevel.NORMAL);
-                parameters.setFileNameInZip(compressedOldLogPath.getFileName().toString()
-                        .replace(".log" + archive_extension.getValue(), ".log"));
-
-                zipFile.addFile(logFileLatest, parameters);
-                zipFile.close();
             }
             fileHandler = new FileHandler(
                     logFileLatest.getAbsolutePath(), false);

@@ -1,13 +1,10 @@
-package cz.ok1job.cvut.dsva.utils.network;
-
-import cz.ok1job.cvut.dsva.worker.*;
-import cz.ok1job.cvut.dsva.utils.*;
-import cz.ok1job.cvut.dsva.utils.enums.WorkerType;
+package cz.ok1job.cvut.proj.utils.network;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
-import cz.ok1job.cvut.dsva.utils.LOG;
+import cz.ok1job.cvut.proj.sensor.Sensor;
+import cz.ok1job.cvut.proj.utils.Utils;
 
 public interface INetwork {
     int ID_SIZE = 4;
@@ -52,29 +49,28 @@ public interface INetwork {
     }
 
     default public byte[] send(byte[] data) {
-        Worker worker = (Worker) this;
-        byte[] packet = encode(worker, data);
-        LOG.info("Sending data from " + worker.getType() + " with ID " + worker.id() + ": \"" + new String(data)
-                + "\"");
-        LOG.info("Sent data:\t\"" + printPacket(packet) + "\"");
+        Sensor sensor = (Sensor) this;
+        byte[] packet = encode(sensor, data);
+        // LOG.info("Sending data from " + sensor.getType() + " with ID " + sensor.id() + ": \"" + new String(data) + "\"");
+        // LOG.info("Sent data:\t\"" + printPacket(packet) + "\"");
         return packet;
     }
 
     default public byte[] receive(byte[] packet) {
         byte[] data = decode(packet);
-        LOG.info("Received data:\t\"" + printPacket(packet) + "\"");
+        // LOG.info("Received data:\t\"" + printPacket(packet) + "\"");
         return data;
     }
 
-    default public byte[] encode(Worker worker, byte[] data) {
+    default public byte[] encode(Sensor sensor, byte[] data) {
         int lengthSize = lengthSize(data.length);
         int packetHeaderSize = HEADER_SIZE + lengthSize;
         byte[] packet = new byte[packetHeaderSize + data.length];
 
-        byte[] id = worker.id().value().getBytes(StandardCharsets.US_ASCII);
+        byte[] id = sensor.id().value().getBytes(StandardCharsets.US_ASCII);
         System.arraycopy(id, 0, packet, 0, ID_SIZE);
 
-        packet[ID_SIZE] = (byte) ((worker.getType().value() << ROLE_SHIFT)
+        packet[ID_SIZE] = (byte) ((sensor.getType().value() << ROLE_SHIFT)
                 | (lengthSize << LENGTH_SIZE_SHIFT));
         for (int index = 0; index < lengthSize; index++) {
             packet[HEADER_SIZE + index] = (byte) (data.length >>> (8 * (lengthSize - index - 1)));
@@ -97,13 +93,12 @@ public interface INetwork {
             throw new IllegalArgumentException("Packet length does not match its length field");
         }
 
-        String id = new String(packet, 0, ID_SIZE, StandardCharsets.US_ASCII);
-        int roleValue = (control >>> ROLE_SHIFT) & ROLE_MASK;
-        WorkerType type = WorkerType.values()[roleValue];
+        // String id = new String(packet, 0, ID_SIZE, StandardCharsets.US_ASCII);
+        // int roleValue = (control >>> ROLE_SHIFT) & ROLE_MASK;
+        // SensorType type = SensorType.values()[roleValue];
         byte[] data = Arrays.copyOfRange(packet, dataOffset, packet.length);
 
-        LOG.info("Decoded packet ID: " + id + ", length: " + dataLength + ", role: " + type + ", data: \""
-                + new String(data) + "\"");
+        // LOG.info("Decoded packet ID: " + id + ", length: " + dataLength + ", role: " + type + ", data: \"" + new String(data) + "\"");
         return data;
     }
 

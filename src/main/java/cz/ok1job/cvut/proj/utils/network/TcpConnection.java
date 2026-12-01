@@ -1,4 +1,4 @@
-package cz.ok1job.cvut.dsva.utils.network;
+package cz.ok1job.cvut.proj.utils.network;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;

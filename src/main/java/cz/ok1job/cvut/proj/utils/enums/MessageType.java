@@ -1,4 +1,4 @@
-package cz.ok1job.cvut.dsva.utils.enums;
+package cz.ok1job.cvut.proj.utils.enums;
 
 public enum MessageType {
     NODE(0b00),

@@ -1,4 +1,4 @@
-package cz.ok1job.cvut.dsva.utils.network;
+package cz.ok1job.cvut.proj.utils.network;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -60,6 +60,7 @@ public final class TcpEchoServer implements AutoCloseable {
     }
 
     static void writePacket(DataOutputStream output, byte[] packet) throws IOException {
+        NetworkDelay.await();
         output.writeInt(packet.length);
         output.write(packet);
         output.flush();

@@ -1,11 +1,4 @@
-package cz.ok1job.cvut.dsva;
-
-import cz.ok1job.cvut.dsva.utils.Clock;
-import cz.ok1job.cvut.dsva.utils.enums.WorkerType;
-import cz.ok1job.cvut.dsva.utils.network.TcpConnection;
-import cz.ok1job.cvut.dsva.utils.network.TcpEchoServer;
-import cz.ok1job.cvut.dsva.worker.Worker;
-import cz.ok1job.cvut.dsva.utils.LOG;
+package cz.ok1job.cvut.proj;
 
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
@@ -13,22 +6,27 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.locks.LockSupport;
+
+import cz.ok1job.cvut.proj.sensor.Sensor;
+import cz.ok1job.cvut.proj.utils.LOG;
+import cz.ok1job.cvut.proj.utils.Utils;
+import cz.ok1job.cvut.proj.utils.enums.SensorType;
+import cz.ok1job.cvut.proj.utils.network.TcpConnection;
+import cz.ok1job.cvut.proj.utils.network.TcpEchoServer;
 
 public class App extends Thread {
-    private static final int WORKER_COUNT = 10;
-    private final Clock clock;
-    private final ExecutorService workerPool;
+    private static final int SENSOR_COUNT = 10;
+    private final ExecutorService sensorPool;
 
     public App() {
-        this.clock = new Clock(0.01f, "ClockThread");
-        AtomicInteger workerNumber = new AtomicInteger(-1);
-        ThreadFactory workerFactory = runnable -> {
+        AtomicInteger sensorNumber = new AtomicInteger(-1);
+        ThreadFactory sensorFactory = runnable -> {
             Thread thread = new Thread(runnable);
-            thread.setName("Worker-" + workerNumber.incrementAndGet());
+            thread.setName("Sensor-" + sensorNumber.incrementAndGet());
             return thread;
         };
-        this.workerPool = Executors.newFixedThreadPool(WORKER_COUNT, workerFactory);
-        this.clock.start();
+        this.sensorPool = Executors.newFixedThreadPool(SENSOR_COUNT, sensorFactory);
     }
 
     @Override
@@ -52,25 +50,22 @@ public class App extends Thread {
             server.start();
             LOG.info("TCP server listening on port " + server.port());
             int serverPort = server.port();
-            for (int index = 0; index < WORKER_COUNT; index++) {
-                workerPool.execute(() -> {
+            for (int index = 0; index < SENSOR_COUNT; index++) {
+                sensorPool.execute(() -> {
                     try {
-                        runWorker(serverPort);
+                        runSensor(serverPort);
                     } catch (Throwable exception) {
                         LOG.error(Thread.currentThread().getName() + " crashed", exception, true);
                     }
                 });
             }
             while (!isInterrupted()) {
-                Thread.sleep(1);
+                LockSupport.parkNanos(1_000_000L);
             }
         } catch (IOException exception) {
             LOG.error("Cannot start TCP server", exception, true);
-        } catch (InterruptedException exception) {
-            interrupt();
         } finally {
-            workerPool.shutdownNow();
-            clock.interrupt();
+            sensorPool.shutdownNow();
             if (server != null) {
                 try {
                     server.close();
@@ -79,7 +74,7 @@ public class App extends Thread {
                 }
             }
             try {
-                workerPool.awaitTermination(5, TimeUnit.SECONDS);
+                sensorPool.awaitTermination(5, TimeUnit.SECONDS);
             } catch (InterruptedException exception) {
                 interrupt();
             }
@@ -87,19 +82,27 @@ public class App extends Thread {
         }
     }
 
-    private void runWorker(int port) {
-        Worker worker = new Worker(WorkerType.NODE);
+    private void runSensor(int port) {
+        Sensor sensor = new Sensor(SensorType.NODE);
         LOG.info(
-                Thread.currentThread().getName() + " started with ID " + worker.id() + " and type " + worker.getType());
+                Thread.currentThread().getName() + " started with ID " + sensor.id() + " and type " + sensor.getType());
 
         long counter = 0;
-        try (TcpConnection connection = TcpConnection.connect("127.0.0.1", port)) {
+        try (TcpConnection connection = TcpConnection.connect("127.0.0.1.nip.io", port)) {
             while (!Thread.currentThread().isInterrupted()) {
                 counter++;
-                LOG.debug(Thread.currentThread().getName() + " tick: " + counter);
-                connection.send(worker.send(("test" + counter).getBytes()));
-                worker.receive(connection.receive());
-                clock.awaitTick();
+                // LOG.debug(Thread.currentThread().getName() + " tick: " + counter);
+                byte[] beaconData = Utils.generateIBeaconData(sensor.id());
+                // LOG.debug(Thread.currentThread().getName() + " iBeacon: " + Utils.toHex(beaconData));
+                connection.send(sensor.send(beaconData));
+                byte[] receivedData = sensor.receive(connection.receive());
+                LOG.info(Thread.currentThread().getName() + " decoded: " + Utils.decodeIBeaconData(receivedData));
+
+                byte[] wifiData = Utils.generateWifiBeaconData(sensor.id());
+                connection.send(sensor.send(wifiData));
+                byte[] receivedWifiData = sensor.receive(connection.receive());
+                LOG.info(Thread.currentThread().getName() + " decoded: "
+                    + Utils.decodeWifiBeaconData(receivedWifiData));
             }
         } catch (IOException exception) {
             if (!Thread.currentThread().isInterrupted()) {

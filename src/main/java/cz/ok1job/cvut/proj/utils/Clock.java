@@ -1,4 +1,6 @@
-package cz.ok1job.cvut.dsva.utils;
+package cz.ok1job.cvut.proj.utils;
+
+import java.util.concurrent.locks.LockSupport;
 
 /**
  * Game clock that ensures consistent timing for game updates.
@@ -17,7 +19,7 @@ public final class Clock extends Thread {
     private final Object tickLock = new Object();
     /** Number of the latest generated tick */
     private long tickCount;
-    /** Last tick observed by each waiting worker thread */
+    /** Last tick observed by each waiting sensor thread */
     private final ThreadLocal<Long> lastObservedTick = ThreadLocal.withInitial(() -> 0L);
     /** Name assigned to this clock's thread */
     private final String threadName;
@@ -53,12 +55,7 @@ public final class Clock extends Thread {
                 signalTick();
             }
 
-            try {
-                Thread.sleep(5);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
-            }
+            LockSupport.parkNanos(5_000_000L);
         }
     }
 
@@ -73,7 +70,7 @@ public final class Clock extends Thread {
         }
     }
 
-    /** Timestamp of the last await call for each worker thread */
+    /** Timestamp of the last await call for each sensor thread */
     private final ThreadLocal<Long> lastAwait = ThreadLocal.withInitial(System::nanoTime);
 
     /**

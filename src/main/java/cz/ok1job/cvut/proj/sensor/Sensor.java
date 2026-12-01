@@ -1,45 +1,47 @@
-package cz.ok1job.cvut.dsva.worker;
+package cz.ok1job.cvut.proj.sensor;
 
-import java.util.EnumMap;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import lombok.Getter;
+import java.util.EnumMap;
 
-import cz.ok1job.cvut.dsva.utils.*;
-import cz.ok1job.cvut.dsva.utils.network.*;
-import cz.ok1job.cvut.dsva.worker.Specific.*;
-import cz.ok1job.cvut.dsva.utils.enums.WorkerType;
-import cz.ok1job.cvut.dsva.utils.enums.WorkerActions;
+import cz.ok1job.cvut.proj.sensor.Specific.ControlBehavior;
+import cz.ok1job.cvut.proj.sensor.Specific.MasterBehavior;
+import cz.ok1job.cvut.proj.sensor.Specific.NodeBehavior;
+import cz.ok1job.cvut.proj.sensor.Specific.SlaveBehavior;
+import cz.ok1job.cvut.proj.utils.SensorId;
+import cz.ok1job.cvut.proj.utils.enums.SensorActions;
+import cz.ok1job.cvut.proj.utils.enums.SensorType;
+import cz.ok1job.cvut.proj.utils.network.INetwork;
 
-public class Worker implements INetwork {
-    private final EnumMap<WorkerType, Node> instances = new EnumMap<>(WorkerType.class);
+public class Sensor implements INetwork {
+    private final EnumMap<SensorType, Node> instances = new EnumMap<>(SensorType.class);
+    private final SensorType initialType;
     private Node instance;
-    @Getter
-    private WorkerId id;
+    private SensorId id;
 
-    public Worker(WorkerType type) {
-        this.id = WorkerId.generate();
-        for (WorkerType t : WorkerType.values()) {
-            instances.put(t, createInstance(t));
-        }
-        this.instance = instances.get(type);
+    public Sensor(SensorType type) {
+        this.id = SensorId.generate();
+        this.initialType = type;
     }
 
     public <T extends Node> T get(Class<T> type) {
+        ensureInstances();
         return type.cast(instance);
     }
 
     @SuppressWarnings("unchecked")
-    public <T extends NodeBehavior> T get(WorkerType type) {
+    public <T extends NodeBehavior> T get(SensorType type) {
+        ensureInstances();
         return switch (type) {
-            case NODE -> (T) instances.get(WorkerType.NODE).getBehavior();
-            case CONTROL -> (T) instances.get(WorkerType.CONTROL).getBehavior();
-            case SLAVE -> (T) instances.get(WorkerType.SLAVE).getBehavior();
-            case MASTER -> (T) instances.get(WorkerType.MASTER).getBehavior();
+            case NODE -> (T) instances.get(SensorType.NODE).getBehavior();
+            case CONTROL -> (T) instances.get(SensorType.CONTROL).getBehavior();
+            case SLAVE -> (T) instances.get(SensorType.SLAVE).getBehavior();
+            case MASTER -> (T) instances.get(SensorType.MASTER).getBehavior();
         };
     }
 
     public Object invoke(String methodName, Object... arguments) {
+        ensureInstances();
         Object behavior = instance.getBehavior();
         Method method = findMethod(behavior.getClass(), methodName, arguments);
         try {
@@ -55,7 +57,7 @@ public class Worker implements INetwork {
         }
     }
 
-    public Object invoke(WorkerActions.Action action, Object... arguments) {
+    public Object invoke(SensorActions.Action action, Object... arguments) {
         return invoke(action.methodName(), arguments);
     }
 
@@ -81,11 +83,22 @@ public class Worker implements INetwork {
                 + " has no method " + methodName + " with the supplied arguments");
     }
 
-    public WorkerType getType() {
+    public SensorType getType() {
+        ensureInstances();
         return instance.getType();
     }
 
-    private Node createInstance(WorkerType type) {
+    private void ensureInstances() {
+        if (instance != null) {
+            return;
+        }
+        for (SensorType t : SensorType.values()) {
+            instances.put(t, createInstance(t));
+        }
+        instance = instances.get(initialType);
+    }
+
+    private Node createInstance(SensorType type) {
         return switch (type) {
             case NODE -> new Node(this, type);
             case CONTROL -> new Control(this, type);
@@ -95,35 +108,37 @@ public class Worker implements INetwork {
     }
 
     public Node getInstance() {
+        ensureInstances();
         return instance;
     }
 
-    public void transformRole(WorkerType newType) {
+    public void transformRole(SensorType newType) {
+        ensureInstances();
         instance = instances.get(newType);
     }
 
-    public WorkerId id() {
+    public SensorId id() {
         return id;
     }
 
-    public void changeId(WorkerId id) {
+    public void changeId(SensorId id) {
         this.id = id;
     }
 
     public static class Node {
-        private final WorkerType type;
+        private final SensorType type;
         private final NodeBehavior behavior;
 
-        protected Node(Worker worker, WorkerType type) {
+        protected Node(Sensor sensor, SensorType type) {
             this.type = type;
-            this.behavior = new NodeBehavior(worker);
+            this.behavior = new NodeBehavior(sensor);
         }
 
-        public final WorkerType getType() {
+        public final SensorType getType() {
             return type;
         }
 
-        public WorkerId getId() {
+        public SensorId getId() {
             return behavior.getId();
         }
 
@@ -131,7 +146,7 @@ public class Worker implements INetwork {
             return behavior;
         }
 
-        public void changeType(WorkerType newType) {
+        public void changeType(SensorType newType) {
             behavior.changeType(newType);
         }
     }
@@ -139,12 +154,12 @@ public class Worker implements INetwork {
     public static class Control extends Node {
         private final ControlBehavior behavior;
 
-        protected Control(Worker worker, WorkerType type) {
-            super(worker, type);
-            this.behavior = new ControlBehavior(worker);
+        protected Control(Sensor sensor, SensorType type) {
+            super(sensor, type);
+            this.behavior = new ControlBehavior(sensor);
         }
 
-        public void changeId(WorkerId id) {
+        public void changeId(SensorId id) {
             behavior.changeId(id);
         }
 
@@ -158,9 +173,9 @@ public class Worker implements INetwork {
         // @SuppressWarnings("unused")
         private final SlaveBehavior behavior;
 
-        protected Slave(Worker worker, WorkerType type) {
-            super(worker, type);
-            this.behavior = new SlaveBehavior(worker);
+        protected Slave(Sensor sensor, SensorType type) {
+            super(sensor, type);
+            this.behavior = new SlaveBehavior(sensor);
         }
 
         @Override
@@ -173,9 +188,9 @@ public class Worker implements INetwork {
         // @SuppressWarnings("unused")
         private final MasterBehavior behavior;
 
-        protected Master(Worker worker, WorkerType type) {
-            super(worker, type);
-            this.behavior = new MasterBehavior(worker);
+        protected Master(Sensor sensor, SensorType type) {
+            super(sensor, type);
+            this.behavior = new MasterBehavior(sensor);
         }
 
         @Override

@@ -1,4 +1,4 @@
-package cz.ok1job.cvut.dsva.utils;
+package cz.ok1job.cvut.proj.utils;
 
 import java.util.function.IntFunction;
 
